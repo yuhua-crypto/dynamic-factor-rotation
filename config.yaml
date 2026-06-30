@@ -1,0 +1,171 @@
+# ============================================================
+# 动态因子轮动策略 — 全局配置
+# Dynamic Factor Rotation Strategy Configuration
+# ============================================================
+
+# ---- 数据配置 ----
+data:
+  # 回测区间
+  start_date: "2015-01-01"
+  end_date: "2025-12-31"
+
+  # 股票池: "csi500" | "csi1000" | "all_a" (全A剔最小20%)
+  universe: "csi500"
+
+  # 数据缓存目录
+  raw_dir: "data/raw"
+  processed_dir: "data/processed"
+
+  # 是否强制重新下载 (false=使用缓存)
+  force_refetch: false
+
+  # 财务数据向前填充月数
+  financial_fill_months: 4
+
+# ---- 股票池过滤 ----
+universe_filter:
+  # 剔除ST
+  exclude_st: true
+  # 剔除上市不满N个交易日
+  min_listed_days: 180
+  # 剔除停牌
+  exclude_suspended: true
+  # 全A模式下剔除市值最小百分比
+  min_market_cap_pct: 0.20
+
+# ---- 因子配置 ----
+factors:
+  # 因子中性化
+  neutralization:
+    enabled: true
+    methods: ["industry", "market_cap"]  # 行业中性化 + 市值中性化
+
+  # 因子标准化方法: "zscore" | "rank"
+  standardization: "zscore"
+
+  # 因子截面去极值: "winsorize" | "mad" | null
+  outlier_method: "mad"
+  outlier_n_std: 5.0  # MAD倍数
+
+# ---- 市场状态配置 ----
+regime:
+  # HMM隐状态数
+  n_states: 4
+
+  # 市场状态特征
+  features:
+    - index_ma_deviation_20d    # 指数20日均线偏离
+    - index_ma_deviation_60d    # 指数60日均线偏离
+    - index_vol_20d             # 指数20日波动率
+    - index_vol_60d             # 指数60日波动率
+    - volume_ratio_20d          # 成交额相对20日均值
+    - advance_decline_ratio     # 涨跌比
+    - high_low_ratio            # 新高新低比
+    - size_style_spread         # 大小盘风格收益差
+    - value_growth_spread       # 价值/成长风格收益差
+
+  # 状态聚类标签 (后验分析用)
+  state_labels:
+    0: "低波震荡"
+    1: "牛市趋势"
+    2: "高波下跌"
+    3: "反弹修复"
+
+# ---- 因子记忆模块 ----
+factor_memory:
+  # 追踪时间窗口 (月)
+  lookback_windows: [1, 3, 6, 12]
+  # 记忆特征维度
+  memory_dim: 18
+  # 拥挤度阈值 (多空累计收益超过此值视为拥挤)
+  crowding_threshold: 0.15
+
+# ---- 模型配置 ----
+model:
+  # 注意力融合网络
+  attention:
+    d_state: 15        # 市场状态嵌入维度 (匹配实际特征数)
+    d_context: 64      # 因子上下文维度
+    d_embed: 32        # 融合嵌入维度
+    n_heads: 4         # 注意力头数
+    dropout: 0.2
+
+  # LSTM因子记忆编码器
+  lstm:
+    hidden_dim: 32
+    n_layers: 2
+    dropout: 0.1
+
+  # 训练
+  training:
+    train_window_months: 36
+    valid_window_months: 6
+    test_window_months: 1
+    batch_size: 64
+    learning_rate: 0.001
+    weight_decay: 0.0001
+    max_epochs: 200
+    early_stopping_patience: 20
+    # 因子权重变化惩罚系数
+    turnover_lambda: 0.01
+
+# ---- 回测配置 ----
+backtest:
+  # 调仓频率: "monthly" | "weekly"
+  rebalance_freq: "monthly"
+  # 每月调仓日: "first" | "last"
+  rebalance_day: "first"
+
+  # 持仓数量
+  n_stocks: 60
+
+  # 权重方案: "equal" | "score_weighted" | "risk_parity"
+  weight_scheme: "score_weighted"
+
+  # 约束
+  constraints:
+    max_single_weight: 0.05    # 单只股票最大权重
+    max_industry_weight: 0.25  # 单行业最大权重
+    max_industry_deviation: 0.10  # 相对基准行业最大偏离
+
+  # 交易成本
+  cost:
+    commission: 0.0003         # 佣金 0.03%
+    stamp_duty: 0.0005         # 印花税 0.05% (仅卖出)
+    slippage: 0.0005           # 滑点 0.05%
+
+  # 涨跌停阈值
+  limit:
+    main_board: 0.10           # 主板 ±10%
+    gem: 0.20                  # 创业板 ±20%
+    star: 0.20                 # 科创板 ±20%
+
+  # 流动性过滤
+  liquidity:
+    min_daily_amount: 5000000  # 日成交额最小500万
+
+# ---- 基准配置 ----
+benchmarks:
+  - name: "equal_weight"       # 基准1: 等权多因子
+    type: "static"
+    params: {}
+  - name: "ic_ir_weight"       # 基准2: IC-IR加权
+    type: "rolling_ic_ir"
+    params:
+      lookback_months: 12
+  - name: "static_attention"   # 基准3: 静态注意力(消融-无市场状态)
+    type: "ablation"
+    params:
+      remove_regime: true
+  - name: "regime_equal"       # 基准4: 纯HMM状态等权切换(消融-无注意力)
+    type: "ablation"
+    params:
+      remove_attention: true
+
+# ---- 输出配置 ----
+output:
+  figures_dir: "outputs/figures"
+  tables_dir: "outputs/tables"
+  models_dir: "outputs/models"
+  save_format: "png"           # 图表格式
+  dpi: 150

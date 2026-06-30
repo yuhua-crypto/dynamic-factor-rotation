@@ -1,0 +1,33 @@
+# macOS
+.DS_Store
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Local/private config
+.claude/
+
+# Large local data files
+data/raw/
+data/processed/
+
+# Generated model/figure outputs
+outputs/models/
+outputs/figures/
+
+# Logs
+*.log
+
+# Temporary files
+*.tmp
+*.bak
