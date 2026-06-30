@@ -1,6 +1,5 @@
 # 动态因子轮动策略 — Dynamic Factor Rotation Strategy
 
-> 🎯 **面试项目** — 为幻方量化面试准备的量化策略研究项目
 
 ---
 
